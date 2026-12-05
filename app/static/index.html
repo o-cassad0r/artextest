@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Artextest — Pentest Orchestrator Core</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-badge">AX</div>
+        <div>
+          <div class="brand-title">Artextest</div>
+          <div class="brand-sub" id="core-version">Core v0.6.0</div>
+        </div>
+      </div>
+
+      <div class="project-box">
+        <label for="active-project-select" class="field-label">Projeto Ativo</label>
+        <select id="active-project-select" class="input"></select>
+      </div>
+
+      <nav class="nav-list" id="nav-list">
+        <button type="button" class="nav-btn active" data-tab="projects">Projetos & Escopo</button>
+        <button type="button" class="nav-btn" data-tab="ingest">Ingestão & Achados</button>
+        <button type="button" class="nav-btn" data-tab="redact">Redator PII (Imagens)</button>
+        <button type="button" class="nav-btn" data-tab="cvss">Calculadora CVSS 3.1</button>
+        <button type="button" class="nav-btn" data-tab="reports">Relatórios & Entrega</button>
+        <button type="button" class="nav-btn" data-tab="audit">Trilha de Auditoria</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="status-pill">
+          <span class="dot-ok" id="health-dot"></span>
+          <span id="health-label">Conectando...</span>
+        </div>
+        <a href="/docs" target="_blank" rel="noopener" class="doc-link">OpenAPI /docs</a>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <div>
+          <h1 id="page-title">Projetos & Escopo (SoW Guardrails)</h1>
+          <p class="muted" id="page-subtitle">Isolamento de 3 fronteiras · Custódia SHA-256 · Offline-first</p>
+        </div>
+        <button type="button" class="btn btn-secondary" id="btn-refresh-all">Atualizar Dados</button>
+      </header>
+
+      <!-- ABA 1: PROJETOS & ESCOPO -->
+      <section class="tab-panel active" id="tab-projects">
+        <div class="grid-2">
+          <div class="card">
+            <h2>Novo Projeto / Atualizar</h2>
+            <form id="form-project" class="stack">
+              <div>
+                <label class="field-label" for="proj-name">Nome do Projeto</label>
+                <input id="proj-name" class="input" type="text" placeholder="Ex: Projeto_Alpha" required>
+              </div>
+              <div>
+                <label class="field-label" for="proj-client">Cliente</label>
+                <input id="proj-client" class="input" type="text" placeholder="Razão Social / Organização">
+              </div>
+              <div>
+                <label class="field-label" for="proj-desc">Descrição / Observações</label>
+                <textarea id="proj-desc" class="input textarea" placeholder="Modalidade, janela ou escopo resumido"></textarea>
+              </div>
+              <button type="submit" class="btn btn-primary">Salvar Projeto</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <h2>Guardrails de Escopo (<span id="scope-project-label">default</span>)</h2>
+            <form id="form-scope" class="stack">
+              <div>
+                <label class="field-label" for="scope-cidrs">CIDRs Autorizados (1 por linha)</label>
+                <textarea id="scope-cidrs" class="input textarea mono" placeholder="10.10.10.0/24"></textarea>
+              </div>
+              <div>
+                <label class="field-label" for="scope-domains">Domínios Autorizados (1 por linha)</label>
+                <textarea id="scope-domains" class="input textarea mono" placeholder="*.alvo.com.br"></textarea>
+              </div>
+              <button type="submit" class="btn btn-primary">Persistir Escopo no SQLite</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Projetos Registrados</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Projeto</th>
+                  <th>Cliente</th>
+                  <th>Descrição</th>
+                  <th>Criado em (UTC)</th>
+                  <th>Ação</th>
+                </tr>
+              </thead>
+              <tbody id="projects-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ABA 2: INGESTÃO & ACHADOS -->
+      <section class="tab-panel" id="tab-ingest">
+        <div class="card">
+          <h2>Ingerir Arquivo de Evidência (/data/evidence)</h2>
+          <div class="ingest-controls">
+            <div>
+              <label class="field-label" for="ingest-file-select">Arquivo em evidence_drop</label>
+              <select id="ingest-file-select" class="input"></select>
+            </div>
+            <div>
+              <label class="field-label" for="ingest-tool-select">Parser Seguro</label>
+              <select id="ingest-tool-select" class="input">
+                <option value="nuclei">Nuclei (JSONL)</option>
+                <option value="nmap">Nmap XML (-oX via defusedxml)</option>
+                <option value="burp">Burp Suite XML (via defusedxml)</option>
+              </select>
+            </div>
+            <div class="align-end">
+              <button type="button" class="btn btn-primary" id="btn-run-ingest">Ingerir & Gerar PDF/DOCX</button>
+            </div>
+          </div>
+          <div id="ingest-result" class="result-banner hidden"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header-row">
+            <h2>Achados Validados</h2>
+            <select id="findings-sev-filter" class="input input-sm">
+              <option value="">Todas as severidades</option>
+              <option value="CRITICAL">CRITICAL</option>
+              <option value="HIGH">HIGH</option>
+              <option value="MEDIUM">MEDIUM</option>
+              <option value="LOW">LOW</option>
+              <option value="INFO">INFO</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Severidade</th>
+                  <th>Projeto</th>
+                  <th>Origem</th>
+                  <th>Título</th>
+                  <th>Alvo</th>
+                  <th>CWE</th>
+                </tr>
+              </thead>
+              <tbody id="findings-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Histórico de Ingestões (Custódia SHA-256)</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Projeto</th>
+                  <th>Ferramenta</th>
+                  <th>Arquivo</th>
+                  <th>SHA-256</th>
+                  <th>Filtrados</th>
+                  <th>Relatórios</th>
+                </tr>
+              </thead>
+              <tbody id="ingestions-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ABA 3: REDATOR PII -->
+      <section class="tab-panel" id="tab-redact">
+        <div class="grid-2-wide">
+          <div class="card">
+            <h2>Editor Visual de Tarja Sólida</h2>
+            <div class="redact-toolbar">
+              <select id="redact-img-select" class="input"></select>
+              <input id="redact-label-input" class="input input-sm" type="text" value="REDACTED" placeholder="Rótulo da tarja">
+              <button type="button" class="btn btn-secondary" id="btn-clear-boxes">Limpar Caixas</button>
+            </div>
+            <p class="muted small">Arraste sobre a imagem abaixo para marcar regiões sensíveis (PII, tokens, IPs internos).</p>
+            <div class="canvas-stage">
+              <canvas id="redact-canvas"></canvas>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Caixas & Custódia</h2>
+            <div class="stack">
+              <div>
+                <label class="field-label" for="redact-caption">Legenda para o Relatório</label>
+                <input id="redact-caption" class="input" type="text" placeholder="Ex: Painel administrativo com sessão mascarada">
+              </div>
+              <div>
+                <div class="field-label">Regiões Selecionadas (<span id="box-count">0</span>)</div>
+                <ul id="boxes-list" class="box-list"></ul>
+              </div>
+              <button type="button" class="btn btn-primary" id="btn-apply-redaction">Aplicar Tarja & Registrar Custódia</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Screenshots Sanitizados</h2>
+          <div id="screenshots-gallery" class="gallery-grid"></div>
+        </div>
+      </section>
+
+      <!-- ABA 4: CALCULADORA CVSS 3.1 -->
+      <section class="tab-panel" id="tab-cvss">
+        <div class="card">
+          <div class="card-header-row">
+            <h2>Calculadora CVSS v3.1 Base Score</h2>
+            <div id="cvss-badge" class="sev-badge sev-HIGH">8.8 · ALTA</div>
+          </div>
+          <div class="grid-4">
+            <div>
+              <label class="field-label" for="cvss-av">Attack Vector (AV)</label>
+              <select id="cvss-av" class="input">
+                <option value="0.85">Network (N)</option>
+                <option value="0.62">Adjacent (A)</option>
+                <option value="0.55">Local (L)</option>
+                <option value="0.20">Physical (P)</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="cvss-ac">Attack Complexity (AC)</label>
+              <select id="cvss-ac" class="input">
+                <option value="0.77">Low (L)</option>
+                <option value="0.44">High (H)</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="cvss-pr">Privileges Required (PR)</label>
+              <select id="cvss-pr" class="input">
+                <option value="0.85">None (N)</option>
+                <option value="0.62">Low (L)</option>
+                <option value="0.27">High (H)</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="cvss-ui">User Interaction (UI)</label>
+              <select id="cvss-ui" class="input">
+                <option value="0.85">None (N)</option>
+                <option value="0.62">Required (R)</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="cvss-scope">Scope (S)</label>
+              <select id="cvss-scope" class="input">
+                <option value="U">Unchanged (U)</option>
+                <option value="C">Changed (C)</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="cvss-c">Confidentiality (C)</label>
+              <select id="cvss-c" class="input">
+                <option value="0.56">High (H)</option>
+                <option value="0.22">Low (L)</option>
+                <option value="0.00">None (N)</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="cvss-i">Integrity (I)</label>
+              <select id="cvss-i" class="input">
+                <option value="0.56">High (H)</option>
+                <option value="0.22">Low (L)</option>
+                <option value="0.00">None (N)</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="cvss-a">Availability (A)</label>
+              <select id="cvss-a" class="input">
+                <option value="0.56">High (H)</option>
+                <option value="0.22">Low (L)</option>
+                <option value="0.00">None (N)</option>
+              </select>
+            </div>
+          </div>
+          <div class="vector-bar">
+            <code id="cvss-vector" class="mono">CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H</code>
+            <button type="button" class="btn btn-secondary" id="btn-copy-cvss">Copiar Vetor</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ABA 5: RELATÓRIOS & ENTREGA -->
+      <section class="tab-panel" id="tab-reports">
+        <div class="card">
+          <h2>Compilação Consolidada & Pacote de Entrega</h2>
+          <p class="muted">Gera PDF (Typst) + DOCX editável consolidando todos os achados e screenshots sanitizados do projeto ativo (<strong id="report-project-name">default</strong>).</p>
+          <div class="action-row">
+            <button type="button" class="btn btn-primary" id="btn-compile-project">Compilar Relatório Consolidado (PDF + DOCX)</button>
+            <button type="button" class="btn btn-emerald" id="btn-download-bundle">Baixar Pacote Completo (.zip + Manifesto SHA-256)</button>
+          </div>
+          <div id="consolidated-result" class="result-banner hidden"></div>
+        </div>
+      </section>
+
+      <!-- ABA 6: AUDITORIA -->
+      <section class="tab-panel" id="tab-audit">
+        <div class="card">
+          <h2>Trilha de Auditoria Imutável (append-only)</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Timestamp (UTC)</th>
+                  <th>Ator</th>
+                  <th>Ação</th>
+                  <th>Entidade</th>
+                  <th>Detalhes</th>
+                </tr>
+              </thead>
+              <tbody id="audit-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,77 @@
+services:
+  core-app:
+    build: ./app
+    image: pentest-core:latest
+    container_name: pentest-core
+    working_dir: /app
+    user: "1000:1000"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=256M,noexec,nosuid
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./app:/app:ro
+      - ./evidence_drop:/data/evidence:ro
+      - ./reports:/data/reports:rw
+      - ./data:/data/db:rw
+    networks:
+      core_isolated:
+        ipv4_address: 172.20.0.2
+    restart: unless-stopped
+
+  worker-scanner:
+    image: projectdiscovery/nuclei:latest
+    container_name: worker-scanner
+    profiles: ["workers"]
+    init: true
+    user: "1000:1000"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      - HOME=/data/nuclei
+    tmpfs:
+      - /tmp:size=256M,noexec,nosuid
+    volumes:
+      - ./evidence_drop:/data/evidence:rw
+      - ./nuclei_data:/data/nuclei:rw
+    networks:
+      - worker_outbound
+
+  worker-playwright:
+    build: ./workers/playwright
+    image: artextest-playwright:latest
+    container_name: worker-playwright
+    profiles: ["workers"]
+    init: true
+    user: "1000:1000"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    shm_size: "256m"
+    tmpfs:
+      - /tmp:size=256M,noexec,nosuid
+    volumes:
+      - ./evidence_drop:/data/evidence:rw
+    networks:
+      - worker_outbound
+
+networks:
+  core_isolated:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.20.0.0/24
+          gateway: 172.20.0.1
+  worker_outbound:
+    driver: bridge

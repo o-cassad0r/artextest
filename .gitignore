@@ -1,0 +1,26 @@
+# Dados sensiveis e runtime
+data/*
+!data/.gitkeep
+evidence_drop/*
+!evidence_drop/.gitkeep
+reports/*
+!reports/.gitkeep
+nuclei_data/*
+!nuclei_data/.gitkeep
+backups/
+
+# Python / Testes / Ambiente
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.env
+*.sqlite3*
+*.db
+*.pdf
+*.docx
+*.zip
+*.png
+*.jpg
+*.jpeg
+*.webp
